@@ -213,9 +213,9 @@ struct PanelView: View {
                     toggle("Show in Dock", model.showInDock, actions.toggleDock)
                 }
                 line
-                row("Show in menu bar",
+                row("Show menu bar icon",
                     model.showInMenuBar ? nil : "To see this menu, open Caps Pulse again.") {
-                    toggle("Show in menu bar", model.showInMenuBar, actions.toggleMenuBar)
+                    toggle("Show menu bar icon", model.showInMenuBar, actions.toggleMenuBar)
                 }
                 line
                 row("Keyboard shortcut",

@@ -32,7 +32,7 @@ To update, quit Caps Pulse and do the same with the new version. macOS may ask y
 
 Click the key icon in the menu bar for the settings. `⌃⌥L` turns Caps Pulse on and off in any app, and you can change that shortcut in the menu.
 
-To hide the key icon, turn off Show in menu bar. The light keeps working. To see the menu again, open Caps Pulse from the Applications folder.
+To hide the key icon, turn off Show menu bar icon. The light keeps working. To see the menu again, open Caps Pulse from the Applications folder.
 
 | Light | Meaning |
 | --- | --- |
@@ -57,6 +57,14 @@ To remove the hooks, delete the entries that contain `CapsPulse --hook`.
 - The light can only be on or off, so the pulse is made of very short flashes.
 - Apple doesn't document the way this app controls the light, so a macOS update could break it.
 - Only chats that are open on screen are followed.
+
+## Contributing
+
+By sending a change, you agree that it can be used in Caps Pulse in any way, including in future versions under a different license.
+
+## Thank you
+
+- [@mfauzaan](https://github.com/mfauzaan) for the option to hide the menu bar icon and support for the Rex terminal
 
 ## License
 
