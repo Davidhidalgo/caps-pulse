@@ -22,7 +22,6 @@ final class PanelModel: ObservableObject {
     @Published var testProgress = 0.0      // 0 to 1
     @Published var launchAtLogin = false
     @Published var showInDock = false
-    @Published var checkForUpdates = true
     @Published var newVersion: String?     // when there is one to download
 }
 
@@ -34,7 +33,7 @@ struct PanelActions {
     var test: (Pulser.Mode) -> Void
     var toggleLogin: () -> Void
     var toggleDock: () -> Void
-    var toggleUpdates: () -> Void
+    var checkForUpdates: () -> Void
     var download: () -> Void
     var setUp: () -> Void
     var about: () -> Void
@@ -145,7 +144,8 @@ struct PanelView: View {
         VStack(spacing: 0) {
             settings
             Divider().padding(.horizontal, 16)
-            plainRow("About Caps Pulse", actions.about).padding(.top, 4)
+            plainRow("Check for Updates…", actions.checkForUpdates).padding(.top, 4)
+            plainRow("About Caps Pulse", actions.about)
             plainRow("Quit Caps Pulse", key: "⌘Q", actions.quit)
         }
         .frame(width: 348)
@@ -209,10 +209,6 @@ struct PanelView: View {
                 line
                 row("Show in Dock") {
                     toggle("Show in Dock", model.showInDock, actions.toggleDock)
-                }
-                line
-                row("Check for updates") {
-                    toggle("Check for updates", model.checkForUpdates, actions.toggleUpdates)
                 }
                 line
                 row("Keyboard shortcut",

@@ -44,7 +44,7 @@ It doesn't blink for a finished answer if you're already in that app.
 
 Caps Pulse runs only on your Mac and does not collect any data.
 
-- It goes online only to check for updates. Once a day it asks GitHub for the number of the latest version. You can turn that off in the menu.
+- It goes online only to check for updates. Once a day, and when you choose Check for Updates, it asks GitHub for the number of the latest version.
 - In Claude and ChatGPT, it looks for buttons such as Stop and Allow by their names. It does not read your conversations.
 - For Claude Code and Codex, it adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`, after saving a backup. They tell Caps Pulse when a turn starts, ends or needs you. It keeps no prompts or answers.
 

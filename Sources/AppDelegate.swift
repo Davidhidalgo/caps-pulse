@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var showInDock = false
     private var shortcut: Shortcut?
     private var updates: Updates?
+    private var updateAnswer: Updates.Answer?       // to a check you asked for
+    private var askingForUpdates = false
 
     /// Where terminal agents usually run.
     private static let codeApps: Set<String> = [
@@ -233,7 +235,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             test: { [weak self] in self?.test($0) },
             toggleLogin: { [weak self] in self?.toggleLogin() },
             toggleDock: { [weak self] in self?.toggleDock() },
-            toggleUpdates: { [weak self] in self?.toggleUpdates() },
+            checkForUpdates: { [weak self] in
+                self?.afterMenuCloses { [weak self] in self?.checkForUpdates() }
+            },
             download: { [weak self] in
                 self?.afterMenuCloses { [weak self] in self?.updates?.openPage() }
             },
@@ -285,7 +289,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         model.launchAtLogin = SMAppService.mainApp.status == .enabled
         model.showInDock = showInDock
-        model.checkForUpdates = updates?.isOn ?? true
         model.newVersion = updates?.available
     }
 
@@ -323,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         // The short menus of the Dock icon and the app itself.
         menu.removeAllItems()
+        add(menu, "Check for Updates…", #selector(checkForUpdates))
         add(menu, "About Caps Pulse", #selector(showAbout))
         add(menu, "Connect Apps…", #selector(showSetup))
         menu.addItem(.separator())
@@ -383,10 +387,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         refreshPanel()
     }
 
-    private func toggleUpdates() {
-        guard let updates = updates else { return }
-        updates.isOn.toggle()
-        showUpdate()
+    @objc private func checkForUpdates() {
+        guard let updates = updates, !askingForUpdates else { return }
+        askingForUpdates = true
+        Task {
+            updateAnswer = await updates.check()
+            // Not from here: an open window would hold up the main queue, and the
+            // light would stop updating.
+            perform(#selector(showUpdateAnswer), with: nil, afterDelay: 0, inModes: [.common])
+        }
+    }
+
+    @objc private func showUpdateAnswer() {
+        defer { askingForUpdates = false }
+        guard let updates = updates, let answer = updateAnswer else { return }
+        updateAnswer = nil
+        let alert = NSAlert()
+        switch answer {
+        case .newer(let version):
+            alert.messageText = "A new version is available!"
+            alert.informativeText = "Caps Pulse \(version) is out. You have \(Updates.present)."
+            alert.addButton(withTitle: "Download")
+            alert.addButton(withTitle: "Later")
+        case .upToDate:
+            alert.messageText = "You’re up to date!"
+            alert.informativeText = "Caps Pulse \(Updates.present) is currently the newest version available."
+            alert.addButton(withTitle: "OK")
+            alert.addButton(withTitle: "Version History")
+        case .failed:
+            alert.messageText = "Couldn’t check for updates"
+            alert.informativeText = "Check your internet connection, then try again."
+            alert.addButton(withTitle: "OK")
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let choice = alert.runModal()
+        if case .newer = answer, choice == .alertFirstButtonReturn { updates.openPage() }
+        if case .upToDate = answer, choice == .alertSecondButtonReturn { updates.openHistory() }
     }
 
     private func showUpdate() {
@@ -436,15 +472,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
+    private func toggleLogin() {
+        let app = SMAppService.mainApp
+        if app.status == .enabled {
+            do { try app.unregister() } catch { askForLoginItem() }
+        } else {
+            do { try app.register() } catch {
+                // macOS can hold on to an older copy of the app. Removing that
+                // takes it a moment.
+                try? app.unregister()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    do { try app.register() } catch { self.askForLoginItem() }
+                    self.refreshPanel()
+                }
             }
-        } catch { show(error) }
+        }
         refreshPanel()
+    }
+
+    /// For when macOS leaves this choice to System Settings.
+    private func askForLoginItem() {
+        statusMenu.cancelTrackingWithoutAnimation()
+        // Not from the main queue, which an open window would hold up.
+        perform(#selector(showLoginHelp), with: nil, afterDelay: 0.05, inModes: [.common])
+    }
+
+    @objc private func showLoginHelp() {
+        let alert = NSAlert()
+        alert.messageText = "Change this in System Settings"
+        alert.informativeText = "macOS didn’t let Caps Pulse change this itself. In Login Items, "
+            + "add Caps Pulse to the Open at Login list with +, or remove it with −."
+        alert.addButton(withTitle: "Open Login Items")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { SMAppService.openSystemSettingsLoginItems() }
     }
 
     @objc private func showSetup() {
@@ -471,13 +532,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         aboutWindow = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-    }
-
-    private func show(_ error: Error) {
-        afterMenuCloses {
-            NSApp.activate(ignoringOtherApps: true)
-            NSAlert(error: error).runModal()
-        }
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
