@@ -28,6 +28,16 @@ If you use Codex, it also asks you to trust the new hooks once. Type `/hooks` in
 
 To update, quit Caps Pulse and do the same with the new version. macOS may ask you to give permission again.
 
+### Install from Terminal
+
+Paste this into Terminal and press Return. It downloads the latest version, puts it in the Applications folder and opens it. To update, run it again.
+
+```
+curl -fsSL https://raw.githubusercontent.com/ilyamiskov/caps-pulse/main/install.sh | bash
+```
+
+You can read [install.sh](install.sh) first to see what it does. You still connect Claude and ChatGPT as in step 4.
+
 ## Use
 
 Click the key icon in the menu bar for the settings. `⌃⌥L` turns Caps Pulse on and off in any app, and you can change that shortcut in the menu.
