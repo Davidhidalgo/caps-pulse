@@ -23,6 +23,7 @@ final class PanelModel: ObservableObject {
     @Published var launchAtLogin = false
     @Published var showInDock = false
     @Published var showInMenuBar = true
+    @Published var automaticUpdates = true
     @Published var newVersion: String?     // when there is one to download
 }
 
@@ -36,6 +37,7 @@ struct PanelActions {
     var toggleDock: () -> Void
     var toggleMenuBar: () -> Void
     var checkForUpdates: () -> Void
+    var toggleAutomaticUpdates: () -> Void
     var download: () -> Void
     var setUp: () -> Void
     var about: () -> Void
@@ -146,8 +148,7 @@ struct PanelView: View {
         VStack(spacing: 0) {
             settings
             Divider().padding(.horizontal, 16)
-            plainRow("Check for Updates…", actions.checkForUpdates).padding(.top, 4)
-            plainRow("About Caps Pulse", actions.about)
+            plainRow("About Caps Pulse", actions.about).padding(.top, 4)
             plainRow("Quit Caps Pulse", key: "⌘Q", actions.quit)
         }
         .frame(width: 348)
@@ -180,7 +181,9 @@ struct PanelView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 11) {
+            title("Connections")
             connectSection
+
             title("General")
             card {
                 row("Enable Caps Pulse") {
@@ -196,12 +199,6 @@ struct PanelView: View {
                     line
                     row("\(model.finished.joined(separator: " and ")) finished") {
                         Button("Stop Blinking", action: actions.stopBlinking)
-                    }
-                }
-                if let version = model.newVersion {
-                    line
-                    row("Version \(version) is available") {
-                        Button("Download", action: actions.download)
                     }
                 }
                 line
@@ -233,6 +230,24 @@ struct PanelView: View {
                     }
                     .fixedSize()            // never cut off a button's name
                     .disabled(model.testing)
+                }
+            }
+
+            title("Updates")
+            card {
+                if let version = model.newVersion {
+                    row("Version \(version) is available") {
+                        Button("Download", action: actions.download)
+                    }
+                    line
+                }
+                row("Automatically check for updates") {
+                    toggle("Automatically check for updates", model.automaticUpdates,
+                           actions.toggleAutomaticUpdates)
+                }
+                line
+                row("Version \(Updates.present)") {
+                    Button("Check for Updates", action: actions.checkForUpdates)
                 }
             }
         }
@@ -325,8 +340,9 @@ struct PanelView: View {
             Spacer(minLength: 0)
             control()
         }
+        .frame(minHeight: 24)       // as tall as a button, so every one-line row is 40
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, help == nil ? 8 : 10)
     }
 
     /// Click it, then press the new combination. Escape or another click cancels.

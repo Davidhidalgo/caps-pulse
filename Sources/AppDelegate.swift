@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var menuIsOpen = false
     private var aboutWindow: NSWindow?
     private var setupWindow: NSWindow?
+    private var whatsNewWindow: NSWindow?
     private static let menuGap: CGFloat = 1      // between the menu bar and the menu
     private var testNumber = 0
     private var testStarted = Date.distantPast
@@ -38,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var updates: Updates?
     private var updateAnswer: Updates.Answer?       // to a check you asked for
     private var askingForUpdates = false
+    private var updateCameByItself = false
 
     /// Where terminal agents usually run.
     private static let codeApps: Set<String> = [
@@ -69,7 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         NSApp.mainMenu = mainMenu
         NSApp.setActivationPolicy(showInDock ? .regular : .accessory)
         shortcut = Shortcut { [weak self] in self?.toggleOn() }
-        let updates = Updates { [weak self] in self?.showUpdate() }
+        let updates = Updates(changed: { [weak self] in self?.showUpdate() },
+                              found: { [weak self] in self?.announce($0) })
         self.updates = updates
         setUpMenu()
         updates.start()
@@ -245,6 +248,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             checkForUpdates: { [weak self] in
                 self?.afterMenuCloses { [weak self] in self?.checkForUpdates() }
             },
+            toggleAutomaticUpdates: { [weak self] in
+                self?.updates?.isAutomatic.toggle()
+                self?.refreshPanel()
+            },
             download: { [weak self] in
                 self?.afterMenuCloses { [weak self] in self?.updates?.openPage() }
             },
@@ -305,6 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.launchAtLogin = SMAppService.mainApp.status == .enabled
         model.showInDock = showInDock
         model.showInMenuBar = showInMenuBar
+        model.automaticUpdates = updates?.isAutomatic ?? true
         model.newVersion = updates?.available
     }
 
@@ -423,31 +431,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    /// For an update that the daily check found.
+    private func announce(_ version: String) {
+        guard !askingForUpdates else { return }
+        askingForUpdates = true
+        updateCameByItself = true
+        updateAnswer = .newer(version)
+        // Waits until the menu is closed.
+        perform(#selector(showUpdateAnswer), with: nil, afterDelay: 0, inModes: [.default])
+    }
+
     @objc private func showUpdateAnswer() {
+        let byItself = updateCameByItself
+        updateCameByItself = false
         defer { askingForUpdates = false }
         guard let updates = updates, let answer = updateAnswer else { return }
         updateAnswer = nil
         let alert = NSAlert()
         switch answer {
         case .newer(let version):
+            updates.markAnnounced(version)
             alert.messageText = "A new version is available!"
-            alert.informativeText = "Caps Pulse \(version) is out. You have \(Updates.present)."
+            alert.informativeText = "Caps Pulse \(version) is out! Your current version is: \(Updates.present)."
             alert.addButton(withTitle: "Download")
-            alert.addButton(withTitle: "Later")
+            alert.addButton(withTitle: "Later").keyEquivalent = "\u{1b}"      // Escape
+            alert.addButton(withTitle: "What’s New?")
         case .upToDate:
             alert.messageText = "You’re up to date!"
             alert.informativeText = "Caps Pulse \(Updates.present) is currently the newest version available."
             alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Version History")
+            alert.addButton(withTitle: "What’s New?")
         case .failed:
             alert.messageText = "Couldn’t check for updates"
             alert.informativeText = "Check your internet connection, then try again."
             alert.addButton(withTitle: "OK")
         }
-        NSApp.activate(ignoringOtherApps: true)
+        if byItself {
+            // In sight, but without taking the keyboard from what you are typing.
+            alert.window.level = .floating
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         let choice = alert.runModal()
-        if case .newer = answer, choice == .alertFirstButtonReturn { updates.openPage() }
-        if case .upToDate = answer, choice == .alertSecondButtonReturn { updates.openHistory() }
+        switch (answer, choice) {
+        case (.newer, .alertFirstButtonReturn): updates.openPage()
+        case (.newer, .alertThirdButtonReturn), (.upToDate, .alertSecondButtonReturn): showWhatsNew()
+        default: break
+        }
+    }
+
+    private func showWhatsNew() {
+        guard let release = updates?.latest else { return }
+        whatsNewWindow?.close()
+        let window = NSWindow.plain("What’s New?", WhatsNewView(
+            release: release,
+            viewChangelog: { [weak self] in self?.updates?.openChangelog() },
+            download: { [weak self] in
+                self?.whatsNewWindow?.close()
+                self?.updates?.openPage()
+            },
+            done: { [weak self] in self?.whatsNewWindow?.close() }))
+        whatsNewWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func showUpdate() {
