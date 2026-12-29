@@ -46,8 +46,8 @@ To hide the key icon, turn off Show menu bar icon. The light keeps working. To s
 
 | Light | Meaning |
 | --- | --- |
-| Pulses | An agent is working |
-| Blinks twice, again and again | An agent is done or needs your answer |
+| Pulses slowly | An agent is working |
+| Blinks twice, repeatedly | An agent is done or needs your answer |
 | Off | Nothing is happening |
 
 It doesn't blink for a finished answer if you're already in that app.
