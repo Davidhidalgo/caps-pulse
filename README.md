@@ -1,3 +1,5 @@
+<img width="2560" height="1280" alt="899b612c-f08e-40a1-8bfa-dfb7ddc55e72" src="https://github.com/user-attachments/assets/b1d9eb74-0056-4218-b48b-e9214d8299b4" />
+
 # Caps Pulse
 
 Caps Pulse turns your Caps Lock indicator light into a status light for your AI agents. It pulses while the agent is thinking and blinks twice when the agent needs you.
