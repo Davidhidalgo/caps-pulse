@@ -16,7 +16,6 @@ cleanup() {
 main() {
   [ "$(uname -s)" = Darwin ] || fail "it only works on a Mac."
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail "it needs a Mac with Apple silicon."
-  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || fail "it needs macOS 26 or later."
   [ -w /Applications ] || fail "this account can't change the Applications folder."
 
   local target="/Applications/Caps Pulse.app" id="local.caps-pulse" updating=no
@@ -35,6 +34,16 @@ main() {
   local app="$work/disk/Caps Pulse.app"
   [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" = "$id" ] \
     && codesign --verify --strict "$app" 2>/dev/null || fail "the download is damaged."
+
+  # Follow the minimum of the release actually downloaded.
+  local minimum
+  minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist") \
+    || fail "the download has no minimum macOS version."
+  awk -v current="$(sw_vers -productVersion)" -v required="$minimum" 'BEGIN {
+    split(current, have, "[.]"); split(required, need, "[.]")
+    for (i = 1; i <= 3; i++)
+      if (have[i]+0 != need[i]+0) exit (have[i]+0 < need[i]+0)
+  }' || fail "this release needs macOS $minimum or later."
 
   # Copied next to the old version first, so a failed copy leaves that in place.
   local fresh="/Applications/.Caps Pulse.new.app"

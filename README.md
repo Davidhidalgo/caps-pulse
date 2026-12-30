@@ -14,7 +14,7 @@ It never turns Caps Lock itself on, so your typing isn't affected.
 ## Requirements
 
 - a MacBook with Apple silicon, for its built-in keyboard
-- The local build targets macOS 15 or later. Run `./build-local.sh` to build the app and ZIP.
+- macOS 15 or later
 - Claude and ChatGPT set to English
 
 ## Install
