@@ -28,14 +28,26 @@ If you use Codex, it also asks you to trust the new hooks once. Type `/hooks` in
 
 To update, quit Caps Pulse and do the same with the new version. macOS may ask you to give permission again.
 
+### Install from Terminal
+
+Paste this into Terminal and press Return. It downloads the latest version, puts it in the Applications folder and opens it. To update, run it again.
+
+```
+curl -fsSL https://raw.githubusercontent.com/ilyamiskov/caps-pulse/main/install.sh | bash
+```
+
+You can read [install.sh](install.sh) first to see what it does. You still connect Claude and ChatGPT as in step 4.
+
 ## Use
 
 Click the key icon in the menu bar for the settings. `⌃⌥L` turns Caps Pulse on and off in any app, and you can change that shortcut in the menu.
 
+To hide the key icon, turn off Show menu bar icon. The light keeps working. To see the menu again, open Caps Pulse from the Applications folder.
+
 | Light | Meaning |
 | --- | --- |
-| Pulses | An agent is working |
-| Blinks twice, again and again | An agent is done or needs your answer |
+| Pulses slowly | An agent is working |
+| Blinks twice, repeatedly | An agent is done or needs your answer |
 | Off | Nothing is happening |
 
 It doesn't blink for a finished answer if you're already in that app.
@@ -44,7 +56,7 @@ It doesn't blink for a finished answer if you're already in that app.
 
 Caps Pulse runs only on your Mac and does not collect any data.
 
-- It goes online only to check for updates. Once a day, and when you choose Check for Updates, it asks GitHub for the number of the latest version.
+- It goes online only to check for updates. Once a day, and when you choose Check for Updates, it asks GitHub for the latest version and what’s new in it. You can turn the daily check off in the menu.
 - In Claude and ChatGPT, it looks for buttons such as Stop and Allow by their names. It does not read your conversations.
 - For Claude Code and Codex, it adds hooks to `~/.claude/settings.json` and `~/.codex/hooks.json`, after saving a backup. They tell Caps Pulse when a turn starts, ends or needs you. It keeps no prompts or answers.
 
@@ -55,6 +67,14 @@ To remove the hooks, delete the entries that contain `CapsPulse --hook`.
 - The light can only be on or off, so the pulse is made of very short flashes.
 - Apple doesn't document the way this app controls the light, so a macOS update could break it.
 - Only chats that are open on screen are followed.
+
+## Contributing
+
+By sending a change, you agree that it can be used in Caps Pulse in any way, including in future versions under a different license.
+
+## Thank you
+
+- [@mfauzaan](https://github.com/mfauzaan) for the option to hide the menu bar icon and support for the Rex terminal
 
 ## License
 

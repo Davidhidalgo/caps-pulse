@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var menuIsOpen = false
     private var aboutWindow: NSWindow?
     private var setupWindow: NSWindow?
+    private var whatsNewWindow: NSWindow?
     private static let menuGap: CGFloat = 1      // between the menu bar and the menu
     private var testNumber = 0
     private var testStarted = Date.distantPast
@@ -33,17 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var accessTimer: Timer?
     private var lastToggle = Date.distantPast
     private var showInDock = false
+    private var showInMenuBar = true
     private var shortcut: Shortcut?
     private var updates: Updates?
     private var updateAnswer: Updates.Answer?       // to a check you asked for
     private var askingForUpdates = false
+    private var updateCameByItself = false
 
     /// Where terminal agents usually run.
     private static let codeApps: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty",
         "dev.warp.Warp-Stable", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
         "org.alacritty", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92",
-        "dev.zed.Zed", "com.apple.dt.Xcode",
+        "dev.zed.Zed", "com.apple.dt.Xcode", "com.superlogical.rex",
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let saved = UserDefaults.standard
         if let value = saved.object(forKey: "turnedOn") as? Bool { turnedOn = value }
         showInDock = saved.bool(forKey: "showInDock")
+        if let value = saved.object(forKey: "showInMenuBar") as? Bool { showInMenuBar = value }
+        updateMenuBarIcon()
         statusItem.button?.appearsDisabled = !turnedOn
 
         // Only visible while the app is in the Dock.
@@ -66,7 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         NSApp.mainMenu = mainMenu
         NSApp.setActivationPolicy(showInDock ? .regular : .accessory)
         shortcut = Shortcut { [weak self] in self?.toggleOn() }
-        let updates = Updates { [weak self] in self?.showUpdate() }
+        let updates = Updates(changed: { [weak self] in self?.showUpdate() },
+                              found: { [weak self] in self?.announce($0) })
         self.updates = updates
         setUpMenu()
         updates.start()
@@ -96,11 +102,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         agents.forEach { $0.shutDown() }
     }
 
-    /// Clicking the Dock icon opens the menu in the menu bar.
+    /// Clicking the Dock icon, or opening the app again, opens the menu in the
+    /// menu bar. A hidden icon comes back for as long as the menu is open.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         // Not through the main queue: the open menu would hold it up, and the
         // light and the menu itself would stop updating.
-        perform(#selector(openMenu), with: nil, afterDelay: 0)
+        let hidden = !statusItem.isVisible
+        statusItem.isVisible = true
+        perform(#selector(openMenu), with: nil, afterDelay: hidden ? 0.3 : 0)   // macOS places it first
         return false
     }
 
@@ -235,8 +244,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             test: { [weak self] in self?.test($0) },
             toggleLogin: { [weak self] in self?.toggleLogin() },
             toggleDock: { [weak self] in self?.toggleDock() },
+            toggleMenuBar: { [weak self] in self?.toggleMenuBar() },
             checkForUpdates: { [weak self] in
                 self?.afterMenuCloses { [weak self] in self?.checkForUpdates() }
+            },
+            toggleAutomaticUpdates: { [weak self] in
+                self?.updates?.isAutomatic.toggle()
+                self?.refreshPanel()
             },
             download: { [weak self] in
                 self?.afterMenuCloses { [weak self] in self?.updates?.openPage() }
@@ -268,7 +282,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         fitPanel()
     }
 
-    @objc private func openMenu() { statusItem.button?.performClick(nil) }
+    @objc private func openMenu() {
+        statusItem.button?.performClick(nil)
+        updateMenuBarIcon()         // in case the menu didn't open
+    }
+
+    /// The open menu hangs from the icon, so the icon stays until it closes.
+    @objc private func updateMenuBarIcon() {
+        statusItem.isVisible = showInMenuBar || menuIsOpen
+    }
 
     private func fitPanel() {
         guard let view = panelView else { return }
@@ -289,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         model.launchAtLogin = SMAppService.mainApp.status == .enabled
         model.showInDock = showInDock
+        model.showInMenuBar = showInMenuBar
+        model.automaticUpdates = updates?.isAutomatic ?? true
         model.newVersion = updates?.available
     }
 
@@ -315,6 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             accessTimer?.invalidate()
             accessTimer = nil
             shortcut?.cancel()
+            perform(#selector(updateMenuBarIcon), with: nil, afterDelay: 0)
         }
     }
 
@@ -387,6 +412,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         refreshPanel()
     }
 
+    private func toggleMenuBar() {
+        showInMenuBar.toggle()
+        UserDefaults.standard.set(showInMenuBar, forKey: "showInMenuBar")
+        updateMenuBarIcon()
+        refreshPanel()
+        fitPanel()                  // a line of help came or went
+    }
+
     @objc private func checkForUpdates() {
         guard let updates = updates, !askingForUpdates else { return }
         askingForUpdates = true
@@ -398,31 +431,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    /// For an update that the daily check found.
+    private func announce(_ version: String) {
+        guard !askingForUpdates else { return }
+        askingForUpdates = true
+        updateCameByItself = true
+        updateAnswer = .newer(version)
+        // Waits until the menu is closed.
+        perform(#selector(showUpdateAnswer), with: nil, afterDelay: 0, inModes: [.default])
+    }
+
     @objc private func showUpdateAnswer() {
+        let byItself = updateCameByItself
+        updateCameByItself = false
         defer { askingForUpdates = false }
         guard let updates = updates, let answer = updateAnswer else { return }
         updateAnswer = nil
         let alert = NSAlert()
         switch answer {
         case .newer(let version):
+            updates.markAnnounced(version)
             alert.messageText = "A new version is available!"
-            alert.informativeText = "Caps Pulse \(version) is out. You have \(Updates.present)."
+            alert.informativeText = "Caps Pulse \(version) is out! Your current version is: \(Updates.present)."
             alert.addButton(withTitle: "Download")
-            alert.addButton(withTitle: "Later")
+            alert.addButton(withTitle: "Later").keyEquivalent = "\u{1b}"      // Escape
+            alert.addButton(withTitle: "What’s New?")
         case .upToDate:
             alert.messageText = "You’re up to date!"
             alert.informativeText = "Caps Pulse \(Updates.present) is currently the newest version available."
             alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Version History")
+            alert.addButton(withTitle: "What’s New?")
         case .failed:
             alert.messageText = "Couldn’t check for updates"
             alert.informativeText = "Check your internet connection, then try again."
             alert.addButton(withTitle: "OK")
         }
-        NSApp.activate(ignoringOtherApps: true)
+        if byItself {
+            // In sight, but without taking the keyboard from what you are typing.
+            alert.window.level = .floating
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         let choice = alert.runModal()
-        if case .newer = answer, choice == .alertFirstButtonReturn { updates.openPage() }
-        if case .upToDate = answer, choice == .alertSecondButtonReturn { updates.openHistory() }
+        switch (answer, choice) {
+        case (.newer, .alertFirstButtonReturn): updates.openPage()
+        case (.newer, .alertThirdButtonReturn), (.upToDate, .alertSecondButtonReturn): showWhatsNew()
+        default: break
+        }
+    }
+
+    private func showWhatsNew() {
+        guard let release = updates?.latest else { return }
+        whatsNewWindow?.close()
+        let window = NSWindow.plain("What’s New?", WhatsNewView(
+            release: release,
+            viewChangelog: { [weak self] in self?.updates?.openChangelog() },
+            download: { [weak self] in
+                self?.whatsNewWindow?.close()
+                self?.updates?.openPage()
+            },
+            done: { [weak self] in self?.whatsNewWindow?.close() }))
+        whatsNewWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func showUpdate() {

@@ -1,6 +1,8 @@
 .DS_Store
+.auto-build/
 _to_delete/
 *.log
 *.dmg
 *.command
 Installer/
+Release Notes.md
